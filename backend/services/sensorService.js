@@ -31,22 +31,32 @@ class SensorService {
     try {
       await connection.beginTransaction();
 
+      // Helper to format any Date object into GMT+7 (Asia/Jakarta) MySQL DATETIME string
+      const toWIBString = (dateObj) => {
+        return dateObj.toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta' });
+      };
+
       // Calculate Delay (Difference between Server Time and Sensor Payload Time)
       const serverTime = new Date();
-      const sensorTime = time ? new Date(time) : serverTime;
-      const last_activity = sensorTime;
+      const rawSensorDate = time ? new Date(time) : serverTime;
 
       let delayMs = null;
-      if (time) {
-        delayMs = serverTime.getTime() - sensorTime.getTime();
-        // Prevent negative delay if sensor clock is slightly ahead of server clock
+      if (time && !isNaN(rawSensorDate.getTime())) {
+        delayMs = serverTime.getTime() - rawSensorDate.getTime();
         if (delayMs < 0) delayMs = 0;
       }
+
+      // Convert to GMT+7 (WIB / Jakarta / Surabaya) string for MySQL storage
+      const sensorTimeWIB = !isNaN(rawSensorDate.getTime())
+        ? toWIBString(rawSensorDate)
+        : toWIBString(serverTime);
+
+      const last_activity = sensorTimeWIB;
 
       // Updated INSERT query including new QoS parameters
       const insertQuery = `
         INSERT INTO sensor_readings 
-        (reading_time, kelembapan_tanah, suhu, tekanan, humidity, nitrogen, phosphorus, potassium, rssi, snr, status, frequency, spreading_factor, bandwidth, last_activity, throughput, delay, packet_loss, jitter,transmission_method)
+        (reading_time, kelembapan_tanah, suhu, tekanan, humidity, nitrogen, phosphorus, potassium, rssi, snr, status, frequency, spreading_factor, bandwidth, last_activity, throughput, delay, packet_loss, jitter, transmission_method)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `;
 
@@ -54,7 +64,7 @@ class SensorService {
       const parseIntNum = (val) => (val !== null && val !== undefined && val !== '' ? parseInt(val, 10) : null);
 
       const values = [
-        sensorTime,
+        sensorTimeWIB,        // Updated from sensorTime to sensorTimeWIB
         parseNum(kelembapan_tanah),
         parseNum(suhu),
         parseNum(tekanan),
@@ -68,7 +78,7 @@ class SensorService {
         frequency,
         spreading_factor,
         bandwidth,
-        last_activity,
+        last_activity,        // Uses GMT+7 HH:mm:ss string
         parseNum(throughput),
         delayMs,              // Automatically calculated delay in MS
         parseNum(packet_loss),
