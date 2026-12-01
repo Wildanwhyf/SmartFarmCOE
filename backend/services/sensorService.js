@@ -20,7 +20,6 @@ class SensorService {
       frequency = null,
       spreading_factor = null,
       bandwidth = null,
-      last_activity = null,
       throughput = null,
       packet_loss = null,
       jitter = null,
@@ -35,6 +34,7 @@ class SensorService {
       // Calculate Delay (Difference between Server Time and Sensor Payload Time)
       const serverTime = new Date();
       const sensorTime = time ? new Date(time) : serverTime;
+      const last_activity = sensorTime;
 
       let delayMs = null;
       if (time) {
