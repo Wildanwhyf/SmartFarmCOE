@@ -8,41 +8,48 @@ import LoraConfigCard from "../components/dashboard/LoraConfigCard";
 import AlertsCard from "../components/dashboard/AlertsCard";
 import type { LiveSensorApiResponse, ThresholdItem, GuestCardConfig } from "../types/sensor";
 import WeatherCard from "../components/dashboard/WeatherCard";
+import { useAuth } from "../context/AuthContext";
 
-function checkIsAdmin(): boolean {
+function getUserRole(): string {
   const token = localStorage.getItem("token");
-  if (!token) return false;
-
-  try {
-    // 1. Decode payload JWT token
-    const base64Url = token.split(".")[1];
-    if (base64Url) {
-      const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-      const payload = JSON.parse(window.atob(base64));
-      if (payload.role && payload.role.toLowerCase() === "admin") {
-        return true;
+  if (token) {
+    try {
+      const base64Url = token.split(".")[1];
+      if (base64Url) {
+        const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+        const payload = JSON.parse(window.atob(base64));
+        // Cek beberapa kemungkinan nama field role di dalam JWT
+        const jwtRole = payload.role || payload.user?.role || payload.user_role;
+        if (jwtRole) return String(jwtRole).toLowerCase();
       }
+    } catch {
+      // Abaikan jika token bukan format JWT standar
     }
-  } catch {
-    // Abaikan jika token bukan format JWT standar
   }
 
-  // 2. Fallback: cek jika role atau object user disimpan terpisah di localStorage
+  // Fallback dari localStorage terpisah
   const storedRole = localStorage.getItem("role");
-  if (storedRole && storedRole.toLowerCase() === "admin") return true;
+  if (storedRole) return storedRole.toLowerCase();
 
   try {
     const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
-    if (storedUser.role && storedUser.role.toLowerCase() === "admin") return true;
+    if (storedUser.role) return String(storedUser.role).toLowerCase();
   } catch {
     // Abaikan jika gagal parse JSON
   }
 
-  return false;
+  return "guest";
 }
 
 export default function Dashboard() {
-  const isAdmin = useMemo(() => checkIsAdmin(), []);
+  const { user } = useAuth();
+  const role = useMemo(() => {
+    if (user?.role) return String(user.role).toLowerCase();
+    return getUserRole();
+  }, [user]);
+
+  const isAdmin = role === "admin";
+  const isFarmer = role === "farmer";
   
   const [liveData, setLiveData] = useState<LiveSensorApiResponse["data"] | null>(null);
   const [thresholds, setThresholds] = useState<Record<string, ThresholdItem>>({});
@@ -292,8 +299,9 @@ export default function Dashboard() {
               viewConfig={guestConfig}
             />
           )}
-
+          {(isFarmer || isAdmin) && (
           <AlertsCard />
+          )}
         </div>
       )}
     </div>
